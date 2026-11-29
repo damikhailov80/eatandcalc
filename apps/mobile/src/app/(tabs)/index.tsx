@@ -1,4 +1,4 @@
-import { formatDayMonth, formatWeekday, fromISODate, todayISO, type MealDishDto } from '@eatandcalc/shared';
+import { formatDayMonth, formatWeekday, fromISODate, type MealDishDto } from '@eatandcalc/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -9,12 +9,12 @@ import { MealCard } from '@/components/day/MealCard';
 import { DayTotals } from '@/components/day/DayTotals';
 import { IconButton, Screen, StateMessage } from '@/components/ui';
 import { useFamilyMembers } from '@/lib/family';
-import { dayEaten, daySlots, useWeekMeals, type MealSlot } from '@/lib/day';
+import { dayEaten, daySlots, useToday, useWeekMeals, type MealSlot } from '@/lib/day';
 import { refreshAll } from '@/lib/query';
 import { colors, spacing } from '@/theme';
 
 export default function DayScreen() {
-  const today = todayISO();
+  const today = useToday();
   // History opens a day here (`at` makes a repeated pick of the same day count).
   const params = useLocalSearchParams<{ date?: string; at?: string }>();
   const pick = params.date ? `${params.date}|${params.at ?? ''}` : '';
@@ -23,6 +23,12 @@ export default function DayScreen() {
   if (pick !== seenPick) {
     setSeenPick(pick);
     if (params.date) setDate(params.date);
+  }
+  // After midnight «today» moves on; a day picked on purpose stays.
+  const [seenToday, setSeenToday] = useState(today);
+  if (today !== seenToday) {
+    setSeenToday(today);
+    if (date === seenToday) setDate(today);
   }
   const [calendar, setCalendar] = useState(false);
   const meals = useWeekMeals(date);

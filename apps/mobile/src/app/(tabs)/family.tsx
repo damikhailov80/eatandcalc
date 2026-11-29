@@ -1,4 +1,3 @@
-import { todayISO } from '@eatandcalc/shared';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -11,13 +10,13 @@ import { Button, Screen, StateMessage, Text } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useFamilyMembers } from '@/lib/family';
 import { signOut } from '@/lib/auth';
-import { dayEaten, eatenOf, useWeekMeals } from '@/lib/day';
+import { dayEaten, eatenOf, useToday, useWeekMeals } from '@/lib/day';
 import { queryClient, queryKeys, refreshAll } from '@/lib/query';
 import { colors, fonts, radii, spacing } from '@/theme';
 
 export default function FamilyScreen() {
   const me = useQuery({ queryKey: queryKeys.me, queryFn: api.me });
-  const today = todayISO();
+  const today = useToday();
   const members = useFamilyMembers(today);
   const meals = useWeekMeals(today);
   const eaten = useMemo(() => dayEaten(meals.data ?? [], today), [meals.data, today]);

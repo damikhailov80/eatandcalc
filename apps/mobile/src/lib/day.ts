@@ -7,6 +7,7 @@ import {
   fromISODate,
   sum,
   toISODate,
+  todayISO,
   shiftISODate,
   ZERO,
   unitGrams,
@@ -20,9 +21,29 @@ import {
   type Restaurant,
 } from '@eatandcalc/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query';
+
+/** The local calendar date; re-renders after midnight and when the app returns to the foreground. */
+export function useToday(): string {
+  const [today, setToday] = useState(todayISO);
+  useEffect(() => {
+    const check = () => setToday(todayISO());
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(check, midnight.getTime() - now.getTime() + 1000);
+    // Timers don't run in the background: resume is the main path.
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && check());
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [today]);
+  return today;
+}
 
 export type MealType = MealDto['type'];
 

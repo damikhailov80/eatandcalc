@@ -1,4 +1,4 @@
-import { formatDayTitle, todayISO } from '@eatandcalc/shared';
+import { formatDayTitle } from '@eatandcalc/shared';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -8,6 +8,7 @@ import { CookingRow } from '@/components/cooking/CookingRow';
 import { Button, Card, ListScreen, SearchField, StateMessage, Text } from '@/components/ui';
 import { api } from '@/lib/api';
 import { filterCooking, toCookingView, withDayTitles, type CookingListRow, type CookingView } from '@/lib/cooking';
+import { useToday } from '@/lib/day';
 import { queryKeys, refreshAll } from '@/lib/query';
 import { productsById } from '@/lib/recipes';
 import { colors, spacing } from '@/theme';
@@ -33,7 +34,7 @@ export default function CookingScreen() {
     [sessions.data, query, recipesById, byId],
   );
 
-  const today = todayISO();
+  const today = useToday();
   const renderItem = useCallback<ListRenderItem<CookingListRow>>(
     ({ item }) =>
       item.kind === 'day' ? (
