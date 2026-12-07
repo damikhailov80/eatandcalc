@@ -10,7 +10,7 @@ import { ProductRow } from '@/components/products/ProductRow';
 import { RecipeRow } from '@/components/recipes/RecipeRow';
 import { Card, Chip, ChipRow, IconButton, SearchField, SegmentedControl, StateMessage, Text } from '@/components/ui';
 import { api } from '@/lib/api';
-import { filterCooking, toCookingView, withDayTitles, type CookingListRow, type CookingView } from '@/lib/cooking';
+import { filterCooking, toCookingView, withDayTitles, type CookingView } from '@/lib/cooking';
 import { MEAL_TITLES, type MealType } from '@/lib/day';
 import { filterLabels, filterProducts, type ProductFilter } from '@/lib/products';
 import { queryKeys } from '@/lib/query';
@@ -32,10 +32,28 @@ const isProductSource = (s: Source): s is 'products' | 'fastfood' => s === 'prod
 const FILTERS = ['favorites', 'all'] as const satisfies readonly (RecipeFilter & ProductFilter)[];
 type FavoritesOrAll = (typeof FILTERS)[number];
 
-const cookingKey = (row: CookingListRow) => (row.kind === 'day' ? `day-${row.date}` : row.view.session.id);
-const recipeKey = (v: RecipeView) => v.recipe.id;
-const productKey = (p: ProductDto) => p.id;
-const Separator = () => <View style={styles.separator} />;
+/** One line of the list: the current source's items, then «Другие» (matches from the other sources) while searching. */
+type Row =
+  | { kind: 'others'; key: string }
+  | { kind: 'group'; key: string; label: string }
+  | { kind: 'empty'; key: string }
+  | { kind: 'day'; key: string; date: string }
+  | { kind: 'session'; key: string; view: CookingView }
+  | { kind: 'recipe'; key: string; view: RecipeView }
+  | { kind: 'product'; key: string; product: ProductDto; first: boolean; last: boolean };
+
+const rowKey = (row: Row) => row.key;
+/** Product rows stick together as one card; everything else is spaced. */
+const Separator = ({ leadingItem }: { leadingItem?: Row }) =>
+  leadingItem?.kind === 'product' && !leadingItem.last ? null : <View style={styles.separator} />;
+const productRows = (list: readonly ProductDto[], prefix: string): Row[] =>
+  list.map((product, i) => ({
+    kind: 'product',
+    key: `${prefix}-${product.id}`,
+    product,
+    first: i === 0,
+    last: i === list.length - 1,
+  }));
 const listProps = {
   contentContainerStyle: { padding: spacing.xl },
   keyboardShouldPersistTaps: 'handled',
@@ -62,10 +80,7 @@ export default function AddDishScreen() {
   const byId = useMemo(() => productsById(products.data), [products.data]);
   const recipesById = useMemo(() => new Map((recipes.data ?? []).map((r) => [r.id, r])), [recipes.data]);
 
-  const cookingRows = useMemo(
-    () => withDayTitles(filterCooking(sessions.data ?? [], query).map((s) => toCookingView(s, recipesById, byId))),
-    [sessions.data, query, recipesById, byId],
-  );
+  const searching = query.trim() !== '';
 
   // «Избранное» first when there is anything in it; a search looks through everything.
   const favoritesCount = useMemo(() => {
@@ -74,29 +89,39 @@ export default function AddDishScreen() {
       return filterProducts(products.data ?? [], { kind: source, filter: 'favorites', query: '' }).length;
     return 0;
   }, [source, recipes.data, products.data, byId]);
-  const filter: FavoritesOrAll = query.trim() ? 'all' : (chosen ?? (favoritesCount > 0 ? 'favorites' : 'all'));
+  const filter: FavoritesOrAll = searching ? 'all' : (chosen ?? (favoritesCount > 0 ? 'favorites' : 'all'));
 
-  const recipeViews = useMemo(
-    () =>
-      source === 'recipes'
-        ? filterRecipes(recipes.data ?? [], byId, { filter, query })
-            .filter((r) => !r.hidden)
-            .map((r) => toRecipeView(r, byId))
-        : [],
-    [source, recipes.data, byId, filter, query],
-  );
-  const productList = useMemo(
-    () =>
-      isProductSource(source)
-        ? filterProducts(products.data ?? [], {
-            kind: source,
-            filter,
-            restaurant: source === 'fastfood' ? restaurant : null,
-            query,
-          })
-        : [],
-    [source, products.data, filter, restaurant, query],
-  );
+  const rows = useMemo(() => {
+    const rowsOf = (s: Source, current: boolean): Row[] => {
+      const prefix = current ? s : `other-${s}`;
+      if (s === 'cooking')
+        return withDayTitles(filterCooking(sessions.data ?? [], query).map((v) => toCookingView(v, recipesById, byId))).map(
+          (r) =>
+            r.kind === 'day'
+              ? { kind: 'day', key: `${prefix}-day-${r.date}`, date: r.date }
+              : { kind: 'session', key: `${prefix}-${r.view.session.id}`, view: r.view },
+        );
+      if (s === 'recipes')
+        return filterRecipes(recipes.data ?? [], byId, { filter: current ? filter : 'all', query })
+          .filter((r) => !r.hidden)
+          .map((r) => ({ kind: 'recipe', key: `${prefix}-${r.id}`, view: toRecipeView(r, byId) }));
+      const list = filterProducts(products.data ?? [], {
+        kind: s,
+        filter: current ? filter : 'all',
+        restaurant: current && s === 'fastfood' ? restaurant : null,
+        query,
+      });
+      return productRows(list, prefix);
+    };
+    const own = rowsOf(source, true);
+    if (!searching) return own;
+    const others = SOURCES.filter((o) => o.value !== source).flatMap((o) => {
+      const found = rowsOf(o.value, false);
+      return found.length ? [{ kind: 'group', key: `group-${o.value}`, label: o.label } as Row, ...found] : [];
+    });
+    if (!others.length) return own;
+    return [...(own.length ? own : [{ kind: 'empty', key: 'empty' } as Row]), { kind: 'others', key: 'others' } as Row, ...others];
+  }, [source, searching, query, filter, restaurant, sessions.data, recipes.data, products.data, recipesById, byId]);
 
   const pickSession = useCallback(
     (v: CookingView) => router.replace({ pathname: '/day/dish', params: { date, type, meal, session: v.session.id } }),
@@ -112,30 +137,35 @@ export default function AddDishScreen() {
   );
 
   const today = todayISO();
-  const renderCooking = useCallback<ListRenderItem<CookingListRow>>(
-    ({ item }) =>
-      item.kind === 'day' ? (
-        <Text variant="h3" style={styles.day}>{formatDayTitle(item.date, today)}</Text>
-      ) : (
-        <CookingRow view={item.view} onPress={pickSession} />
-      ),
-    [today, pickSession],
-  );
-  const renderRecipe = useCallback<ListRenderItem<RecipeView>>(
-    ({ item }) => <RecipeRow view={item} onPress={pickRecipe} />,
-    [pickRecipe],
-  );
-  const lastProduct = productList.length - 1;
-  const renderProduct = useCallback<ListRenderItem<ProductDto>>(
-    ({ item, index }) => (
-      <ProductRow product={item} first={index === 0} last={index === lastProduct} onPress={pickProduct} />
-    ),
-    [lastProduct, pickProduct],
+  const renderRow = useCallback<ListRenderItem<Row>>(
+    ({ item }) => {
+      switch (item.kind) {
+        case 'others':
+          return <Text variant="h2" style={styles.others}>Другие</Text>;
+        case 'group':
+          return <Text variant="caption" style={styles.group}>{item.label}</Text>;
+        case 'empty':
+          return (
+            <Card>
+              <Text variant="h3">Ничего не нашлось</Text>
+            </Card>
+          );
+        case 'day':
+          return <Text variant="h3" style={styles.day}>{formatDayTitle(item.date, today)}</Text>;
+        case 'session':
+          return <CookingRow view={item.view} onPress={pickSession} />;
+        case 'recipe':
+          return <RecipeRow view={item.view} onPress={pickRecipe} />;
+        case 'product':
+          return <ProductRow product={item.product} first={item.first} last={item.last} onPress={pickProduct} />;
+      }
+    },
+    [today, pickSession, pickRecipe, pickProduct],
   );
 
+  // The search stays: it shows what matches in the new source too.
   const changeSource = (next: Source) => {
     setSource(next);
-    setQuery('');
     setFilter(null);
     setRestaurant(null);
   };
@@ -149,7 +179,7 @@ export default function AddDishScreen() {
   const header = (
     <>
       <SearchField value={query} onChangeText={setQuery} placeholder={placeholder} />
-      {source === 'cooking' || query.trim() ? null : (
+      {source === 'cooking' || searching ? null : (
         <ChipRow>
           {FILTERS.map((f) => (
             <Chip key={f} label={filterLabels[f]} selected={f === filter} onPress={() => setFilter(f)} />
@@ -172,7 +202,7 @@ export default function AddDishScreen() {
   );
   const empty = (
     <Card>
-      <Text variant="h3">{query.trim() || source !== 'cooking' ? 'Ничего не нашлось' : 'Готовок пока нет'}</Text>
+      <Text variant="h3">{searching || source !== 'cooking' ? 'Ничего не нашлось' : 'Готовок пока нет'}</Text>
     </Card>
   );
 
@@ -197,38 +227,13 @@ export default function AddDishScreen() {
         }}
       />
     );
-  } else if (source === 'cooking') {
-    body = (
-      <FlatList
-        data={cookingRows}
-        keyExtractor={cookingKey}
-        renderItem={renderCooking}
-        ItemSeparatorComponent={Separator}
-        ListHeaderComponent={header}
-        ListHeaderComponentStyle={styles.listHeader}
-        ListEmptyComponent={empty}
-        {...listProps}
-      />
-    );
-  } else if (source === 'recipes') {
-    body = (
-      <FlatList
-        data={recipeViews}
-        keyExtractor={recipeKey}
-        renderItem={renderRecipe}
-        ItemSeparatorComponent={Separator}
-        ListHeaderComponent={header}
-        ListHeaderComponentStyle={styles.listHeader}
-        ListEmptyComponent={empty}
-        {...listProps}
-      />
-    );
   } else {
     body = (
       <FlatList
-        data={productList}
-        keyExtractor={productKey}
-        renderItem={renderProduct}
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={renderRow}
+        ItemSeparatorComponent={Separator}
         ListHeaderComponent={header}
         ListHeaderComponentStyle={styles.listHeader}
         ListEmptyComponent={empty}
@@ -274,6 +279,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontFamily: fonts.headingHeavy },
   sources: { marginTop: spacing.md, marginHorizontal: spacing.xl },
   day: { marginTop: spacing.sm },
+  others: { marginTop: spacing.xl },
+  group: { marginTop: spacing.xs, textTransform: 'uppercase' },
   listHeader: { gap: spacing.md, marginBottom: spacing.md },
   separator: { height: 10 },
 });
