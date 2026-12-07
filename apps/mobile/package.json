@@ -52,7 +52,8 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "expo start --port 8081",
+    "start": "node scripts/dev-qr.mjs && expo start --port 8081",
+    "qr": "node scripts/dev-qr.mjs --force",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit"
   },

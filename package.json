@@ -7,6 +7,7 @@
   ],
   "scripts": {
     "dev:mobile": "npm run start -w @eatandcalc/mobile",
+    "dev:qr": "npm run qr -w @eatandcalc/mobile",
     "dev:api": "npm run dev -w @eatandcalc/api",
     "dev:web": "npm run dev -w @eatandcalc/web",
     "db:up": "docker compose up -d db",
