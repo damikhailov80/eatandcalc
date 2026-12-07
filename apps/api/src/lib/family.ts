@@ -1,4 +1,4 @@
-import { prisma, type FamilyMember, type MemberNorm, type MemberWeight } from '@eatandcalc/db';
+import { prisma, type FamilyMember, type MemberNorm, type MemberSkipDay, type MemberWeight } from '@eatandcalc/db';
 import {
   ApiErrors,
   FamilyMemberSchema,
@@ -10,13 +10,14 @@ import {
 import { dbDate, isoDate } from './cooking';
 import { HttpError } from './http';
 
-/** Include for member queries: norm and weight records by date ascending. */
+/** Include for member queries: norm, weight and skipped-day records by date ascending. */
 export const withHistory = {
   norms: { orderBy: { date: 'asc' } },
   weights: { orderBy: { date: 'asc' } },
+  skipDays: { orderBy: { date: 'asc' } },
 } as const;
 
-type MemberWithHistory = FamilyMember & { norms: MemberNorm[]; weights: MemberWeight[] };
+type MemberWithHistory = FamilyMember & { norms: MemberNorm[]; weights: MemberWeight[]; skipDays: MemberSkipDay[] };
 
 const normsOf = (n: Pick<MemberNorm, 'kcal' | 'protein' | 'fat' | 'carbs'>): Nutrients => ({
   kcal: n.kcal,
@@ -35,6 +36,7 @@ export const toFamilyMemberDto = (m: MemberWithHistory): FamilyMemberDto => {
     norms: normsOf(latest ?? m),
     normHistory: m.norms.map((n) => ({ date: isoDate(n.date), norms: normsOf(n) })),
     weights: m.weights.map((w) => ({ date: isoDate(w.date), kg: w.kg })),
+    skippedDays: m.skipDays.map((s) => isoDate(s.date)),
   });
 };
 

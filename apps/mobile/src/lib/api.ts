@@ -200,6 +200,15 @@ export const api = {
         { method: 'DELETE' },
       )
     ).member,
+  /** Leaves the member's `date` out of stats (`skipped`) or counts it again. */
+  setSkippedDay: async (id: string, date: string, skipped: boolean): Promise<FamilyMemberDto> =>
+    (
+      await apiRequest(
+        `/api/family-members/${encodeURIComponent(id)}/skipped-days/${encodeURIComponent(date)}`,
+        FamilyMemberResponseSchema,
+        { method: skipped ? 'PUT' : 'DELETE' },
+      )
+    ).member,
 
   products: async (): Promise<ProductDto[]> =>
     (await apiRequest('/api/products', ProductsResponseSchema)).products,

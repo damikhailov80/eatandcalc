@@ -145,6 +145,8 @@ export type FamilyMember = {
   normHistory: NormRecord[];
   /** Weight records by date ascending (one per day). */
   weights: WeightRecord[];
+  /** Days left out of stats and history, date ascending (meals entered incompletely). */
+  skippedDays: ISODate[];
   archived?: boolean;
 };
 

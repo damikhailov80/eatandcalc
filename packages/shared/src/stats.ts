@@ -1,6 +1,7 @@
 /**
  * History and stats math (pure): what a member or the family ate per day and how a day compares with the norm.
  * Norms are dated: a day is compared with the norm in effect on it (`normOn`).
+ * A member's skipped day (`skippedDays`) counts neither their food nor their norm on that date.
  */
 import type { ISODate, Id, Meal, NormRecord, Nutrients, WeightRecord } from './domain';
 import { add, dishConsumed, scale, sum, ZERO } from './nutrition';
@@ -18,16 +19,31 @@ export function dayStatus(eatenKcal: number, normKcal: number, tolerance = DAY_T
   return 'ok';
 }
 
-/** What the given members ate together on each day that has anything they ate (by date). */
+type WithSkipped = { id: Id; skippedDays?: readonly ISODate[] };
+
+/** Whether the member's `date` is left out of stats. */
+export const isSkipped = (m: Pick<WithSkipped, 'skippedDays'>, date: ISODate) => !!m.skippedDays?.includes(date);
+
+/** `skip` for `eatenByDay`: the members' skipped days. */
+export function skippedDaysOf(members: readonly WithSkipped[]): (memberId: Id, date: ISODate) => boolean {
+  const byMember = new Map(members.map((m) => [m.id, new Set(m.skippedDays ?? [])]));
+  return (memberId, date) => byMember.get(memberId)?.has(date) ?? false;
+}
+
+/**
+ * What the given members ate together on each day that has anything they ate (by date);
+ * consumptions on a member's skipped day (`skip`) don't count.
+ */
 export function eatenByDay(
   meals: readonly Pick<Meal, 'date' | 'dishes'>[],
   memberIds: ReadonlySet<Id>,
+  skip: (memberId: Id, date: ISODate) => boolean = () => false,
 ): Map<ISODate, Nutrients> {
   const days = new Map<ISODate, Nutrients>();
   for (const meal of meals)
     for (const dish of meal.dishes)
       for (const c of dish.consumptions) {
-        if (!memberIds.has(c.memberId)) continue;
+        if (!memberIds.has(c.memberId) || skip(c.memberId, meal.date)) continue;
         days.set(meal.date, add(days.get(meal.date) ?? ZERO, dishConsumed(dish.nutrients, c.grams)));
       }
   return days;
@@ -49,7 +65,7 @@ export function normOn(history: readonly NormRecord[], date: ISODate): Nutrients
   return found;
 }
 
-type WithNorms = { norms: Nutrients; normHistory?: readonly NormRecord[] };
+type WithNorms = { norms: Nutrients; normHistory?: readonly NormRecord[]; skippedDays?: readonly ISODate[] };
 
 /** A member's norm on `date` (`norms` when there is no history, e.g. an old server). */
 export const memberNormOn = (m: WithNorms, date: ISODate) => normOn(m.normHistory ?? [], date) ?? m.norms;
@@ -58,9 +74,12 @@ export const memberNormOn = (m: WithNorms, date: ISODate) => normOn(m.normHistor
 export const withNormsOn = <M extends WithNorms>(members: readonly M[], date: ISODate): M[] =>
   members.map((m) => ({ ...m, norms: memberNormOn(m, date) }));
 
-/** The family's norm on `date` (sum of the members' norms in effect then). */
-export const familyNormOn = (members: readonly WithNorms[], date: ISODate) =>
-  sum(members.map((m) => memberNormOn(m, date)));
+/**
+ * The family's norm on `date`: sum of the members' norms in effect then, without the members whose day is skipped
+ * (unless `withSkipped`, e.g. for a reference norm line).
+ */
+export const familyNormOn = (members: readonly WithNorms[], date: ISODate, withSkipped = false) =>
+  sum(members.filter((m) => withSkipped || !isSkipped(m, date)).map((m) => memberNormOn(m, date)));
 
 /** The weight recorded on exactly `date`, or null. */
 export const weightOn = (records: readonly WeightRecord[], date: ISODate) =>

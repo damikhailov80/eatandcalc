@@ -4,18 +4,23 @@ import {
   formatInt,
   formatKcal,
   formatKg,
+  isSkipped,
   remaining,
   todayISO,
   weightOn,
   type FamilyMemberDto,
   type Nutrients,
 } from '@eatandcalc/shared';
+import { useMutation } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
+import { familyErrorMessage } from '@/components/family/errors';
 import { Card, ChipRow, MemberAvatar, ProgressBar, Screen, StateMessage, Text } from '@/components/ui';
+import { api } from '@/lib/api';
 import { useFamilyMembers } from '@/lib/family';
+import { queryClient, queryKeys } from '@/lib/query';
 import { dayEaten, eatenOf, memberMeals, useWeekMeals } from '@/lib/day';
 import { colors, fonts, macroColors, radii, spacing } from '@/theme';
 
@@ -76,6 +81,7 @@ export default function MemberDayScreen() {
       <>
         <Switcher members={members.data} selected={memberId} onSelect={setMemberId} />
         {date <= todayISO() ? <WeightRow member={member} date={date} /> : null}
+        {date <= todayISO() ? <SkipRow member={member} date={date} /> : null}
         <Summary member={member} eaten={eatenOf(eaten, member.id)} />
         <NormTable member={member} eaten={eatenOf(eaten, member.id)} />
         {byMeal.length ? (
@@ -142,6 +148,39 @@ function Switcher({
         );
       })}
     </ChipRow>
+  );
+}
+
+/** Whether the day counts in stats and history (off = meals entered incompletely; the meals stay). */
+function SkipRow({ member, date }: { member: FamilyMemberDto; date: string }) {
+  const skipped = isSkipped(member, date);
+  const toggle = useMutation({
+    mutationFn: () => api.setSkippedDay(member.id, date, !skipped),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.familyMembers }),
+    onError: (e) => Alert.alert('Не получилось', familyErrorMessage(e)),
+  });
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: skipped, busy: toggle.isPending }}
+      accessibilityLabel="Не учитывать в статистике"
+      disabled={toggle.isPending}
+      onPress={() => toggle.mutate()}
+      style={({ pressed }) => pressed && styles.pressed}>
+      <Card style={styles.weight}>
+        <MaterialCommunityIcons name="eye-off-outline" size={24} color={skipped ? colors.primary : colors.textMuted} />
+        <Text variant="h3" style={styles.flex}>Не учитывать в статистике</Text>
+        {toggle.isPending ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : (
+          <MaterialCommunityIcons
+            name={skipped ? 'checkbox-marked' : 'checkbox-blank-outline'}
+            size={26}
+            color={skipped ? colors.primary : colors.textMuted}
+          />
+        )}
+      </Card>
+    </Pressable>
   );
 }
 

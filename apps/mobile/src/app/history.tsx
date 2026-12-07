@@ -13,6 +13,7 @@ import {
   fromISODate,
   familyNormOn,
   periodSummary,
+  skippedDaysOf,
   todayISO,
   weightPeriod,
   type DayStatus,
@@ -84,13 +85,16 @@ export default function HistoryScreen() {
   }, [members.data, filter]);
   const ids = useMemo(() => new Set(chosen.map((m) => m.id)), [chosen]);
   const normFor = useCallback((d: string) => familyNormOn(chosen, d), [chosen]);
+  const skip = useMemo(() => skippedDaysOf(chosen), [chosen]);
 
-  const eaten = useMemo(() => eatenByDay(meals.data ?? [], ids), [meals.data, ids]);
+  const eaten = useMemo(() => eatenByDay(meals.data ?? [], ids, skip), [meals.data, ids, skip]);
   const days = useMemo(() => monthDays(month), [month]);
   const inMonth = (d: string) => d.startsWith(month.slice(0, 7)) && d < today;
   const summary = periodSummary(eaten, normFor, inMonth);
   // Average norm of the month's days with data; without data, the norm on the month's last past day.
-  const norm = summary.days ? summary.norm : normFor(days.filter((d) => d < today).at(-1) ?? today);
+  const norm = summary.days
+    ? summary.norm
+    : familyNormOn(chosen, days.filter((d) => d < today).at(-1) ?? today, true);
   const status = (d: string) => {
     const n = eaten.get(d);
     return n && d < today ? dayStatus(n.kcal, normFor(d).kcal) : null;
@@ -101,14 +105,14 @@ export default function HistoryScreen() {
     .map((d) => ({ date: d, eaten: eaten.get(d)!, status: status(d)!, norm: normFor(d).kcal }));
 
   const monthly = useMemo(() => {
-    const byDay = eatenByDay(range.data ?? [], ids);
+    const byDay = eatenByDay(range.data ?? [], ids, skip);
     return Array.from({ length: MONTHS_BACK + 1 }, (_, i) => {
       const m = monthOf(today, i - MONTHS_BACK);
       const s = periodSummary(byDay, normFor, (d) => d.startsWith(m.slice(0, 7)) && d < today);
       return { month: m, average: s.average.kcal, norm: s.norm.kcal, days: s.days };
     });
-  }, [range.data, ids, normFor, today]);
-  const todayNorm = normFor(today);
+  }, [range.data, ids, skip, normFor, today]);
+  const todayNorm = familyNormOn(chosen, today, true);
 
   const openDay = (date: string) => router.navigate({ pathname: '/', params: { date, at: String(Date.now()) } });
 

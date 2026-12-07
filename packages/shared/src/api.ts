@@ -124,6 +124,8 @@ export const FamilyMemberSchema = FamilyMemberInputSchema.omit({ normsDate: true
   normHistory: z.array(MemberNormSchema).default([]),
   /** Weight records by date ascending; empty from an old server. */
   weights: z.array(MemberWeightSchema).default([]),
+  /** Days left out of stats (date ascending); empty from an old server. */
+  skippedDays: z.array(ISODateSchema).default([]),
 });
 export type FamilyMemberDto = z.infer<typeof FamilyMemberSchema>;
 

@@ -1,4 +1,5 @@
-import { formatInt, type FamilyMemberDto, type Nutrients } from '@eatandcalc/shared';
+import { formatInt, isSkipped, type FamilyMemberDto, type Nutrients } from '@eatandcalc/shared';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -49,7 +50,17 @@ export function DayTotals({ members, eaten, date }: DayTotalsProps) {
             style={({ pressed }) => [styles.member, pressed && styles.pressed]}>
             <View style={styles.head}>
               <MemberAvatar name={m.name} color={m.color} size={32} />
-              <Text style={styles.name} numberOfLines={1}>{m.name}</Text>
+              <View style={styles.nameRow}>
+                <Text style={styles.name} numberOfLines={1}>{m.name}</Text>
+                {isSkipped(m, date) ? (
+                  <MaterialCommunityIcons
+                    name="eye-off-outline"
+                    size={18}
+                    color={colors.textMuted}
+                    accessibilityLabel="Не учитывается в статистике"
+                  />
+                ) : null}
+              </View>
               <Text style={styles.kcal}>
                 <Text style={styles.kcalValue} color={over ? colors.over : colors.text}>{formatInt(e.kcal)}</Text>
                 <Text style={styles.kcal} color={colors.textMuted}>{` / ${formatInt(norm)} ккал`}</Text>
@@ -95,7 +106,8 @@ const styles = StyleSheet.create({
   member: { gap: spacing.sm },
   pressed: { opacity: 0.6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  name: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 15 },
+  nameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  name: { flexShrink: 1, fontFamily: fonts.bodySemibold, fontSize: 15 },
   kcal: { fontFamily: fonts.body, fontSize: 13, fontVariant: ['tabular-nums'] },
   kcalValue: { fontFamily: fonts.bodyBold, fontSize: 15, fontVariant: ['tabular-nums'] },
   kcalRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
