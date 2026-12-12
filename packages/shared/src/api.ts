@@ -329,6 +329,16 @@ const ConsumptionsSchema = z
   .max(50)
   .refine((list) => new Set(list.map((c) => c.memberId)).size === list.length);
 
+/** A dish's name and KBJU per 100 g as copied from its source, kept when they are edited in the meal. */
+export const DishOriginalSchema = z.object({ name: z.string(), nutrients: NutrientsSchema });
+export type DishOriginal = z.infer<typeof DishOriginalSchema>;
+
+/** Name and KBJU per 100 g of this dish only (the source is never changed); missing = keep them as they are. */
+const DishEditSchema = {
+  name: z.string().trim().min(1).max(80).optional(),
+  nutrients: NutrientsSchema.optional(),
+};
+
 /** A frozen copy of a cooking session, a recipe or a product served in a meal (`MealDish`). */
 export const MealDishSchema = z.object({
   id: z.string(),
@@ -346,6 +356,8 @@ export const MealDishSchema = z.object({
   rawWeight: z.boolean(),
   /** Grams per unit of the product when copied; `{}` for sessions and recipes. */
   units: ProductUnitsSchema.default({}),
+  /** The source's copy before the name / KBJU were edited in the meal; null = not edited. */
+  original: DishOriginalSchema.nullable().default(null),
   consumptions: z.array(ConsumptionSchema),
 });
 export type MealDishDto = z.infer<typeof MealDishSchema>;
@@ -378,11 +390,12 @@ export const AddDishRequestSchema = z.object({
     z.object({ productId: z.string().min(1) }),
   ]),
   consumptions: ConsumptionsSchema,
+  ...DishEditSchema,
 });
 export type AddDishRequest = z.input<typeof AddDishRequestSchema>;
 
-/** `PATCH /api/meals/dishes/:id`: replaces who ate how much. */
-export const UpdateDishRequestSchema = z.object({ consumptions: ConsumptionsSchema });
+/** `PATCH /api/meals/dishes/:id`: replaces who ate how much (and the dish's own name / KBJU when given). */
+export const UpdateDishRequestSchema = z.object({ consumptions: ConsumptionsSchema, ...DishEditSchema });
 export type UpdateDishRequest = z.input<typeof UpdateDishRequestSchema>;
 export type ConsumptionInput = z.input<typeof ConsumptionSchema>;
 

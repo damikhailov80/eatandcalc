@@ -81,6 +81,9 @@ export function MealCard({ slot, members, onAddDish, onDishPress }: MealCardProp
               onPress={() => onDishPress(line.dish)}
               style={({ pressed }) => [styles.line, pressed && styles.linePressed]}>
               <Text style={styles.dishName} numberOfLines={1}>{line.dish.name}</Text>
+              {line.dish.original ? (
+                <MaterialCommunityIcons name="pencil" size={14} color={colors.textMuted} accessibilityLabel="Изменено" />
+              ) : null}
               <Text style={styles.lineNumbers} color={colors.textSecondary}>
                 {`${line.amount} · ${formatKcal(line.kcal)}`}
               </Text>

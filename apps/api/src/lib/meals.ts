@@ -1,14 +1,16 @@
-import { prisma, type Consumption, type Meal, type MealDish, type Prisma } from '@eatandcalc/db';
+import { Prisma, prisma, type Consumption, type Meal, type MealDish } from '@eatandcalc/db';
 import {
   ApiErrors,
   cookedWeight,
   cookingTotals,
+  DishOriginalSchema,
   MealSchema,
   ProductUnitsSchema,
   recipeTotals,
   DishUnitSchema,
   type AddDishRequest,
   type ConsumptionInput,
+  type DishOriginal,
   type MealDto,
   type Nutrients,
   type Restaurant,
@@ -48,6 +50,7 @@ const toMealDto = (m: MealRow): MealDto =>
       weightG: d.weightG,
       rawWeight: d.rawWeight,
       units: ProductUnitsSchema.catch({}).parse(d.units),
+      original: DishOriginalSchema.nullable().catch(null).parse(d.original),
       consumptions: d.consumptions.map((c) => ({
         memberId: c.memberId,
         grams: c.grams,
@@ -163,6 +166,27 @@ async function snapshot(me: RequestUser, source: AddDishRequest['source']): Prom
   };
 }
 
+/** Name and KBJU edited in the meal; missing = as they are. */
+type DishEdit = { name?: string; nutrients?: Nutrients };
+
+const sameNutrients = (a: Nutrients, b: Nutrients) =>
+  a.kcal === b.kcal && a.protein === b.protein && a.fat === b.fat && a.carbs === b.carbs;
+
+/** The dish's columns for `edit` over `base` (the source's copy): `original` keeps `base` while they differ. */
+function applyEdit(base: DishOriginal, edit: DishEdit) {
+  const name = edit.name ?? base.name;
+  const nutrients = edit.nutrients ?? base.nutrients;
+  const edited = name !== base.name || !sameNutrients(nutrients, base.nutrients);
+  return {
+    name,
+    kcal: nutrients.kcal,
+    protein: nutrients.protein,
+    fat: nutrients.fat,
+    carbs: nutrients.carbs,
+    original: edited ? (base as Prisma.InputJsonValue) : Prisma.DbNull,
+  };
+}
+
 /** Entered in grams (or no unit) = stored as plain grams. */
 const consumptionRows = (list: readonly ConsumptionInput[]) =>
   list.map((c) => {
@@ -177,10 +201,7 @@ export async function addDish(me: RequestUser, input: AddDishRequest): Promise<M
   const { nutrients, ...rest } = snap;
   const dish = {
     ...rest,
-    kcal: nutrients.kcal,
-    protein: nutrients.protein,
-    fat: nutrients.fat,
-    carbs: nutrients.carbs,
+    ...applyEdit({ name: snap.name, nutrients }, input),
     consumptions: { create: consumptionRows(input.consumptions) },
   };
   let mealId = input.mealId;
@@ -210,13 +231,23 @@ export async function addDish(me: RequestUser, input: AddDishRequest): Promise<M
   return toMealDto(await findMeal(me, mealId));
 }
 
-/** Replaces who ate how much; returns the meal. */
-export async function updateDish(me: RequestUser, id: string, consumptions: readonly ConsumptionInput[]) {
+/** Replaces who ate how much and, when given, the dish's own name / KBJU; returns the meal. */
+export async function updateDish(
+  me: RequestUser,
+  id: string,
+  input: DishEdit & { consumptions: readonly ConsumptionInput[] },
+) {
   const dish = await findDish(me, id);
-  await checkMembers(me, consumptions);
+  await checkMembers(me, input.consumptions);
+  const base = DishOriginalSchema.nullable().catch(null).parse(dish.original) ?? {
+    name: dish.name,
+    nutrients: { kcal: dish.kcal, protein: dish.protein, fat: dish.fat, carbs: dish.carbs },
+  };
+  const edit = input.name != null || input.nutrients != null;
   await prisma.$transaction([
+    ...(edit ? [prisma.mealDish.update({ where: { id }, data: applyEdit(base, input) })] : []),
     prisma.consumption.deleteMany({ where: { dishId: id } }),
-    prisma.consumption.createMany({ data: consumptionRows(consumptions).map((c) => ({ ...c, dishId: id })) }),
+    prisma.consumption.createMany({ data: consumptionRows(input.consumptions).map((c) => ({ ...c, dishId: id })) }),
   ]);
   return toMealDto(await findMeal(me, dish.mealId));
 }

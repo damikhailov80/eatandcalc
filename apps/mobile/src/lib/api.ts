@@ -17,7 +17,7 @@ import {
   SyncResponseSchema,
   type CookingData,
   type AddDishRequest,
-  type ConsumptionInput,
+  type UpdateDishRequest,
   type CookingDto,
   type MealDto,
   type FamilyMemberDto,
@@ -310,11 +310,11 @@ export const api = {
   /** Returns the meal the dish went to. */
   addDish: async (input: AddDishRequest): Promise<MealDto> =>
     (await apiRequest('/api/meals/dishes', MealResponseSchema, { method: 'POST', json: input })).meal,
-  updateDish: async (id: string, consumptions: ConsumptionInput[]): Promise<MealDto> =>
+  updateDish: async (id: string, body: UpdateDishRequest): Promise<MealDto> =>
     (
       await apiRequest(`/api/meals/dishes/${encodeURIComponent(id)}`, MealResponseSchema, {
         method: 'PATCH',
-        json: { consumptions },
+        json: body,
       })
     ).meal,
   deleteDish: async (id: string): Promise<void> => {

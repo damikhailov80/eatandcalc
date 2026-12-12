@@ -22,9 +22,10 @@ import {
 } from '@eatandcalc/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
+import { DishEditor, sameLook, type DishLook } from '@/components/day/DishEditor';
 import { PortionRow } from '@/components/day/PortionRow';
 import { familyErrorMessage } from '@/components/family/errors';
 import { Button, Card, IconButton, Screen, StateMessage, StickyFooter, Text } from '@/components/ui';
@@ -214,6 +215,21 @@ export default function DishScreen() {
 
   const eatenElsewhere = useMemo(() => dayEaten(meals.data ?? [], date, id), [meals.data, date, id]);
 
+  // Name and KBJU edited for this dish only; null = as stored (existing dish) or as the source (new one).
+  const [look, setLook] = useState<DishLook | null>(null);
+  const [editing, setEditing] = useState(false);
+  const stored = info ? { name: info.name, nutrients: info.per100 } : null;
+  const original = found?.dish.original ?? stored;
+  const shown = look ?? stored;
+  const edited = !!shown && !!original && !sameLook(shown, original);
+  // Sent only when it changes what is stored (an old server ignores it).
+  const lookEdit = look && stored && !sameLook(look, stored) ? { name: look.name, nutrients: look.nutrients } : {};
+  const closeEditor = useCallback(() => setEditing(false), []);
+  const saveLook = useCallback((next: DishLook) => {
+    setLook(next);
+    setEditing(false);
+  }, []);
+
   const [split, setSplit] = useState<Split | null>(null);
   const ready = info && members.data && (!id || found);
   if (ready && !split) setSplit(initialSplit(members.data, found ? found.dish.consumptions : null, info));
@@ -240,13 +256,14 @@ export default function DishScreen() {
   const save = useMutation({
     mutationFn: () =>
       id
-        ? api.updateDish(id, consumptions)
+        ? api.updateDish(id, { consumptions, ...lookEdit })
         : api.addDish({
             date,
             mealId: meal || null,
             type,
             source: productId ? { productId } : recipeId ? { recipeId } : { sessionId: sessionId ?? '' },
             consumptions,
+            ...lookEdit,
           }),
     onSuccess: done,
     onError,
@@ -293,7 +310,7 @@ export default function DishScreen() {
         }}
       />
     );
-  } else if (!info || !split || !members.data) {
+  } else if (!info || !shown || !split || !members.data) {
     body = <StateMessage icon="silverware-variant" title="Блюдо не найдено" text="Возможно, его уже убрали." />;
   } else {
     const total = consumptions.reduce((g, c) => g + c.grams, 0);
@@ -303,7 +320,16 @@ export default function DishScreen() {
     body = (
       <>
         <Card style={styles.summary}>
-          <Text variant="h3">{info.name}</Text>
+          <View style={styles.nameRow}>
+            <Text variant="h3" style={styles.name}>{shown.name}</Text>
+            <IconButton
+              icon={edited ? 'pencil' : 'pencil-outline'}
+              variant="plain"
+              color={edited ? colors.warn : colors.textMuted}
+              label="Изменить название и КБЖУ"
+              onPress={() => setEditing(true)}
+            />
+          </View>
           <View style={styles.metaRow}>
             {info.source ? <Text variant="caption">{info.source}</Text> : null}
             {info.rawWeight ? (
@@ -313,10 +339,10 @@ export default function DishScreen() {
             ) : null}
           </View>
           <View style={styles.stats}>
-            <Stat label="ккал" value={formatInt(info.per100.kcal)} color={macroColors.kcal} />
-            <Stat label="белки" value={formatOne(info.per100.protein)} color={macroColors.protein} />
-            <Stat label="жиры" value={formatOne(info.per100.fat)} color={macroColors.fat} />
-            <Stat label="углев." value={formatOne(info.per100.carbs)} color={macroColors.carbs} />
+            <Stat label="ккал" value={formatInt(shown.nutrients.kcal)} color={macroColors.kcal} />
+            <Stat label="белки" value={formatOne(shown.nutrients.protein)} color={macroColors.protein} />
+            <Stat label="жиры" value={formatOne(shown.nutrients.fat)} color={macroColors.fat} />
+            <Stat label="углев." value={formatOne(shown.nutrients.carbs)} color={macroColors.carbs} />
           </View>
           <Text variant="caption">На 100 г</Text>
         </Card>
@@ -356,7 +382,7 @@ export default function DishScreen() {
                   unit={s.unit}
                   units={unitOptions}
                   measure={info}
-                  per100={info.per100}
+                  per100={shown.nutrients}
                   eatenElsewhere={eatenOf(eatenElsewhere, m.id)}
                   onToggle={() => setSplit({ ...split, [m.id]: { ...s, on: !s.on } })}
                   onChange={(next) => setSplit({ ...split, [m.id]: { ...s, on: true, ...next } })}
@@ -369,6 +395,10 @@ export default function DishScreen() {
         </Card>
       </>
     );
+  }
+
+  if (editing && shown && original) {
+    return <DishEditor value={shown} original={original} onDone={saveLook} onClose={closeEditor} />;
   }
 
   const saveTitle = id ? 'Сохранить' : `Сохранить в ${MEAL_TITLES[mealType].toLowerCase()}`;
@@ -417,6 +447,8 @@ const styles = StyleSheet.create({
   loading: { paddingVertical: 48, alignItems: 'center' },
   subtitle: { marginTop: -spacing.sm },
   summary: { gap: spacing.sm },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: -spacing.sm },
+  name: { flex: 1 },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   badge: { borderRadius: radii.pill, paddingHorizontal: 6, paddingVertical: 1, backgroundColor: colors.warnSoft },
   badgeText: { fontFamily: fonts.bodySemibold, fontSize: 11 },

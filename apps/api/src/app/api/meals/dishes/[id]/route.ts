@@ -7,8 +7,8 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export const PATCH = withUser<Ctx>(async (request, me, { params }) => {
   const { id } = await params;
-  const { consumptions } = await parseBody(request, UpdateDishRequestSchema);
-  return Response.json(MealResponseSchema.parse({ meal: await updateDish(me, id, consumptions) }));
+  const body = await parseBody(request, UpdateDishRequestSchema);
+  return Response.json(MealResponseSchema.parse({ meal: await updateDish(me, id, body) }));
 });
 
 export const DELETE = withUser<Ctx>(async (_request, me, { params }) => {

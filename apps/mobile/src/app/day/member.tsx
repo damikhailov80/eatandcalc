@@ -96,6 +96,9 @@ export default function MemberDayScreen() {
                 {meal.lines.map((line) => (
                   <View key={line.dish.id} style={styles.line}>
                     <Text style={styles.dishName} numberOfLines={1}>{line.dish.name}</Text>
+                    {line.dish.original ? (
+                      <MaterialCommunityIcons name="pencil" size={14} color={colors.textMuted} accessibilityLabel="Изменено" />
+                    ) : null}
                     <Text style={styles.lineNumbers} color={colors.textSecondary}>
                       {`${line.amount} · ${formatKcal(line.eaten.kcal)}`}
                     </Text>

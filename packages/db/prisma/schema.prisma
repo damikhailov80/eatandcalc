@@ -430,6 +430,8 @@ model MealDish {
   rawWeight    Boolean         @default(false) @map("raw_weight")
   /// Grams per unit of the product when copied (`ProductUnitsSchema`); `{}` for sessions and recipes.
   units        Json            @default("{}")
+  /// The source's copy `{ name, nutrients }` before the dish was edited in the meal; null = not edited.
+  original     Json?
   createdAt    DateTime        @default(now()) @map("created_at")
   meal         Meal            @relation(fields: [mealId], references: [id], onDelete: Cascade)
   session      CookingSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
