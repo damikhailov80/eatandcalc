@@ -2,7 +2,7 @@
  * Pure nutrition math. All screens must use these helpers instead of computing inline.
  * Formulas: CLAUDE.md → "Data model".
  */
-import type { CookingItem, Id, Meal, MealDish, Nutrients, Product, Quantity, RecipeItem, UnitKey } from './domain';
+import type { CookingItem, Id, Meal, MealDish, Nutrients, Product, Quantity, RecipeItem, Sex, UnitKey } from './domain';
 
 export const ZERO: Nutrients = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
 
@@ -171,8 +171,34 @@ export type EnergyCheck = {
   /** Within the tolerance (default 3 % of the entered kcal). */
   close: boolean;
   /** Share of each macro in `fromMacros`, 0..1. */
-  shares: { protein: number; fat: number; carbs: number };
+  shares: MacroShares;
 };
+
+/** Share of each macro in the energy of the macros, 0..1 (sum 1). */
+export type MacroShares = { protein: number; fat: number; carbs: number };
+
+/** Starting macro split for a new member's norm. */
+export const MACRO_SHARES_BY_SEX: Record<Sex, MacroShares> = {
+  female: { protein: 0.2, fat: 0.3, carbs: 0.5 },
+  male: { protein: 0.25, fat: 0.25, carbs: 0.5 },
+};
+
+/** Energy shares of the macros; null when the macros are all zero. */
+export function macroShares(n: Pick<Nutrients, 'protein' | 'fat' | 'carbs'>): MacroShares | null {
+  const total = kcalFromMacros(n);
+  if (total <= 0) return null;
+  return { protein: (n.protein * 4) / total, fat: (n.fat * 9) / total, carbs: (n.carbs * 4) / total };
+}
+
+/** A norm with `kcal` and whole-gram macros split by `shares` (norm editor suggestion). */
+export function macrosForKcal(kcal: number, shares: MacroShares): Nutrients {
+  return {
+    kcal,
+    protein: Math.round((kcal * shares.protein) / 4),
+    fat: Math.round((kcal * shares.fat) / 9),
+    carbs: Math.round((kcal * shares.carbs) / 4),
+  };
+}
 
 /**
  * Compares entered kcal with the energy of the entered macros (norms editor, product editor).
@@ -182,11 +208,10 @@ export type EnergyCheck = {
 export function energyCheck(n: Nutrients, { tolerance = 0.03, minKcal = 0 } = {}): EnergyCheck {
   const fromMacros = kcalFromMacros(n);
   const diff = n.kcal - fromMacros;
-  const total = fromMacros || 1;
   return {
     fromMacros,
     diff,
     close: Math.abs(diff) <= Math.max(n.kcal * tolerance, minKcal),
-    shares: { protein: (n.protein * 4) / total, fat: (n.fat * 9) / total, carbs: (n.carbs * 4) / total },
+    shares: macroShares(n) ?? { protein: 0, fat: 0, carbs: 0 },
   };
 }

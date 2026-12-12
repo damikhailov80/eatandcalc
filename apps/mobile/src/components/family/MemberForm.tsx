@@ -1,12 +1,14 @@
 import {
   energyCheck,
   formatInt,
+  macrosForKcal,
   type FamilyMemberInput,
+  type MacroShares,
   type Nutrients,
 } from '@eatandcalc/shared';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Card, MemberAvatar, SegmentedControl, Stepper, Text, TextField } from '@/components/ui';
+import { Button, Card, MemberAvatar, SegmentedControl, Stepper, Text, TextField } from '@/components/ui';
 import { colors, fonts, macroColors, memberColors, radii, spacing } from '@/theme';
 
 const SEX_OPTIONS = [
@@ -97,13 +99,21 @@ export function MemberIdentityForm<T extends Identity>({ value, onChange }: Memb
 export type NormsFormProps = {
   value: Nutrients;
   onChange: (value: Nutrients) => void;
+  /** Macro split for the suggested macros when they don't match the kcal. */
+  basis: MacroShares;
 };
 
-/** MemberEdit mockup norms: norm steppers and the macro energy check. */
-export function NormsForm({ value, onChange }: NormsFormProps) {
+/** MemberEdit mockup norms: norm steppers, the macro energy check and a macro suggestion for the kcal. */
+export function NormsForm({ value, onChange, basis }: NormsFormProps) {
   const setNorm = (key: keyof Nutrients, v: number) => onChange({ ...value, [key]: v });
 
   const check = energyCheck(value);
+  const suggested = !check.close && value.kcal > 0 ? macrosForKcal(value.kcal, basis) : null;
+  const suggestion =
+    suggested &&
+    (suggested.protein !== value.protein || suggested.fat !== value.fat || suggested.carbs !== value.carbs)
+      ? suggested
+      : null;
   const diffAbs = formatInt(Math.abs(check.diff));
   const diffText = check.close
     ? `Нормы согласованы: разница с калориями ${diffAbs} ккал`
@@ -157,6 +167,19 @@ export function NormsForm({ value, onChange }: NormsFormProps) {
             {diffText}
           </Text>
         </View>
+        {suggestion && (
+          <View style={styles.suggestion}>
+            <Text variant="bodyStrong" style={[styles.flex, styles.tabular]}>
+              {`Б ${formatInt(suggestion.protein)} · Ж ${formatInt(suggestion.fat)} · У ${formatInt(suggestion.carbs)}`}
+            </Text>
+            <Button
+              title="Применить"
+              variant="soft"
+              accessibilityLabel={`Применить БЖУ: белки ${suggestion.protein} г, жиры ${suggestion.fat} г, углеводы ${suggestion.carbs} г`}
+              onPress={() => onChange(suggestion)}
+            />
+          </View>
+        )}
       </Card>
     </>
   );
@@ -187,4 +210,6 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', gap: spacing.md },
   note: { borderRadius: radii.sm, paddingVertical: spacing.sm, paddingHorizontal: 10 },
   noteText: { fontFamily: fonts.bodySemibold },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  tabular: { fontVariant: ['tabular-nums'] },
 });

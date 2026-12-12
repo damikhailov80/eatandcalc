@@ -1,4 +1,4 @@
-import { todayISO, type FamilyMemberDto, type FamilyMemberInput } from '@eatandcalc/shared';
+import { MACRO_SHARES_BY_SEX, macrosForKcal, todayISO, type FamilyMemberDto, type FamilyMemberInput } from '@eatandcalc/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -22,7 +22,7 @@ function blankMember(taken: readonly string[]): FamilyMemberInput {
     name: '',
     sex: 'female',
     color: memberColors.find((c) => !taken.includes(c)) ?? memberColors[0],
-    norms: { kcal: 2000, protein: 100, fat: 70, carbs: 250 },
+    norms: macrosForKcal(2000, MACRO_SHARES_BY_SEX.female),
   };
 }
 
@@ -60,7 +60,11 @@ function NewMember({ initial }: { initial: FamilyMemberInput }) {
         </StickyFooter>
       }>
       <MemberIdentityForm value={value} onChange={setValue} />
-      <NormsForm value={value.norms} onChange={(norms) => setValue({ ...value, norms })} />
+      <NormsForm
+        value={value.norms}
+        onChange={(norms) => setValue({ ...value, norms })}
+        basis={MACRO_SHARES_BY_SEX[value.sex]}
+      />
     </Screen>
   );
 }

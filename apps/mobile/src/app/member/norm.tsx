@@ -1,5 +1,7 @@
 import {
   formatDayTitle,
+  MACRO_SHARES_BY_SEX,
+  macroShares,
   memberNormOn,
   shiftISODate,
   todayISO,
@@ -35,6 +37,7 @@ function NormEditor({ member, from }: { member: FamilyMemberDto; from: string | 
   const existing = from ? member.normHistory.find((r) => r.date === from) : undefined;
   const [date, setDate] = useState(from ?? today);
   const [norms, setNorms] = useState<Nutrients>(() => existing?.norms ?? memberNormOn(member, today));
+  const [basis] = useState(() => macroShares(norms) ?? MACRO_SHARES_BY_SEX[member.sex]);
   const [calendar, setCalendar] = useState(false);
   const dates = useMemo(() => new Set(member.normHistory.map((r) => r.date)), [member.normHistory]);
 
@@ -107,7 +110,7 @@ function NormEditor({ member, from }: { member: FamilyMemberDto; from: string | 
           onPress={() => setDate(shiftISODate(date, 1))}
         />
       </View>
-      <NormsForm value={norms} onChange={setNorms} />
+      <NormsForm value={norms} onChange={setNorms} basis={basis} />
       <DayCalendar
         visible={calendar}
         date={date}
